@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function own(uid) { return signed() && request.auth.uid == uid; }
+  function admin() {
+   return signed() && request.auth.token.email_verified == true &&
+    exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+  }
+  function str(v,n) { return v is string && v.size() > 0 && v.size() <= n; }
+  function idOk(id) { return id is string && id.matches('[A-Z0-9]{8}'); }
+  function assigned(uid,id) {
+   return getAfter(/databases/$(database)/documents/memberIds/$(id)).data.uid == uid;
+  }
+  match /admins/{uid} { allow get: if own(uid); }
+  match /memberIds/{id} {
+   allow get: if admin();
+   allow create: if idOk(id) && request.resource.data.keys().hasOnly(['uid']) &&
+    (own(request.resource.data.uid) || admin()) &&
+    getAfter(/databases/$(database)/documents/members/$(request.resource.data.uid)).data.id == id;
+   allow delete: if admin() && getAfter(/databases/$(database)/documents/members/$(resource.data.uid)).data.id != id;
+  }
+  match /members/{uid} {
+   allow get: if own(uid) || admin();
+   allow list: if admin();
+   allow create: if own(uid) && request.resource.data.keys().hasOnly(['email','display','id']) &&
+    request.resource.data.email == request.auth.token.email && str(request.resource.data.display,30) &&
+    idOk(request.resource.data.id) && assigned(uid,request.resource.data.id);
+   allow update: if (own(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['display']) && str(request.resource.data.display,30)) ||
+    (admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id']) && idOk(request.resource.data.id) && assigned(uid,request.resource.data.id) && !existsAfter(/databases/$(database)/documents/memberIds/$(resource.data.id)));
+  }
+  match /orders/{orderId} {
+   function valid(d) {
+    return d.keys().hasOnly(['owner','created','status','type','service','nickname','gameId','start','payment','companion','companionName','notes']) &&
+     own(d.owner) && d.created == request.time && d.status == '待客服確認' &&
+     d.type in ['排位模式','娛樂模式／匹配','加頁手記','代肝委託'] && str(d.service,60) &&
+     str(d.nickname,80) && str(d.gameId,80) && str(d.start,25) &&
+     d.payment in ['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）'] &&
+     d.companion in ['客服安排','自選','指定'] && d.companionName is string && d.companionName.size() <= 80 &&
+     d.notes is string && d.notes.size() <= 2000;
+   }
+   allow read: if admin() || own(resource.data.owner);
+   allow create: if signed() && valid(request.resource.data);
+   allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+    request.resource.data.status in ['待客服確認','待付款','已接單','服務中','已完成','已取消'];
+  }
+ }
+}
