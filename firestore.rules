@@ -33,7 +33,7 @@ service cloud.firestore {
    function valid(d) {
     return d.keys().hasOnly(['owner','created','status','type','service','nickname','gameId','start','payment','companion','companionName','notes']) &&
      own(d.owner) && d.created == request.time && d.status == '待客服確認' &&
-     d.type in ['排位模式','娛樂模式／匹配','加頁手記','代肝委託'] && str(d.service,60) &&
+     d['type'] in ['排位模式','娛樂模式／匹配','加頁手記','代肝委託'] && str(d['service'],60) &&
      str(d.nickname,80) && str(d.gameId,80) && str(d.start,25) &&
      d.payment in ['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）'] &&
      d.companion in ['客服安排','自選','指定'] && d.companionName is string && d.companionName.size() <= 80 &&
