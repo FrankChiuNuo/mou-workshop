@@ -29,6 +29,44 @@ service cloud.firestore {
    allow update: if (own(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['display']) && str(request.resource.data.display,30)) ||
     (admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id']) && idOk(request.resource.data.id) && assigned(uid,request.resource.data.id) && !existsAfter(/databases/$(database)/documents/memberIds/$(resource.data.id)));
   }
+  match /wallets/{uid} {
+   allow get: if own(uid) || admin();
+   allow write: if admin();
+   match /ledger/{entry} {
+    allow read: if own(uid) || admin();
+    allow create: if admin();
+   }
+   match /coupons/{code} {
+    allow read: if own(uid) || admin();
+    allow create: if own(uid) && request.resource.data.keys().hasOnly(['state','claimed']) &&
+     request.resource.data.state == 'available' && request.resource.data.claimed == request.time &&
+     get(/databases/$(database)/documents/promos/$(code)).data.active == true &&
+     get(/databases/$(database)/documents/promos/$(code)).data.until > request.time;
+    allow update: if admin();
+   }
+  }
+  match /promos/{code} {
+   allow get: if signed();
+   allow list, write: if admin();
+  }
+  match /topups/{key} {
+   allow read: if admin() || own(resource.data.owner);
+   allow create: if signed() && request.resource.data.keys().hasOnly(['owner','currency','amount','method','reference','state','created']) &&
+    own(request.resource.data.owner) && request.resource.data.currency in ['TWD','HKD'] &&
+    request.resource.data.amount is int && request.resource.data.amount > 0 && request.resource.data.amount <= 1000000 &&
+    str(request.resource.data.reference,80) && request.resource.data.method in ['台幣匯款','台幣無卡','AlipayHK','PayMe'] &&
+    request.resource.data.state == 'pending' && request.resource.data.created == request.time;
+   allow update: if admin();
+  }
+  match /quotes/{order} {
+   allow get: if admin() || own(get(/databases/$(database)/documents/orders/$(order)).data.owner);
+   allow create: if admin();
+   allow update: if admin() || (own(resource.data.owner) && resource.data.state == 'quoted' &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','code','total','confirmed']) &&
+    request.resource.data.state == 'confirmed' && request.resource.data.confirmed == request.time &&
+    request.resource.data.code is string && request.resource.data.code.size() <= 32 &&
+    request.resource.data.total is int && request.resource.data.total >= 0 && request.resource.data.total <= resource.data.amount);
+  }
   match /orders/{orderId} {
    function valid(d) {
     return d.keys().hasOnly(['owner','created','status','type','service','nickname','gameId','start','payment','companion','companionName','notes']) &&
