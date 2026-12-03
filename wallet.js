@@ -32,13 +32,13 @@ async function wallet(tab='消費記錄'){
  if(tab==='兌換代碼')body='<form id="claimForm">'+field('優惠碼','<input required name="code" maxlength="32">')+submit('領取優惠券')+'</form>';
  else if(tab==='我的優惠券'){
   const list=await w.collection('coupons').get();
-  body=(await Promise.all(list.docs.map(async d=>{const p=snapshotData(await promoRef(d.id).get());return row(esc(d.id)+'｜'+(d.data().state==='used'?'已使用':p.active&&p.until?.toMillis()>Date.now()&&p.used<p.limit?'可使用':'已停用、到期或額滿')+'<br>滿 '+amounts(p.currency,p.minimum)+' 折 '+amounts(p.currency,p.discount)+'｜'+esc(p.category)+'｜期限 '+esc(timeText(p.until)))}))).join('')||'尚無優惠券';
+  body=(await Promise.all(list.docs.map(async d=>{const p=snapshotData(await promoRef(d.id).get());return row(esc(d.id)+'｜'+(d.data().state==='used'?'已使用':p.active&&p.until?.toMillis()>Date.now()&&p.used<p.limit?'可使用':'已停用、到期或額滿')+'<br>'+promoDescription(p)+'｜'+esc(p.category)+'｜期限 '+esc(timeText(p.until)))}))).join('')||'尚無優惠券';
  }else if(tab==='儲值記錄'){
   const list=await store.collection('topups').where('owner','==',uid).get();
   body=list.docs.sort((a,b)=>b.data().created.toMillis()-a.data().created.toMillis()).map(d=>{const v=d.data();return row(esc(timeText(v.created))+'｜'+amounts(v.currency,v.amount)+'｜'+esc(({pending:'待核帳',approved:'已入帳',rejected:'已退件'})[v.state])+'<br>申請編號 '+esc(d.id))}).join('')||'尚無儲值申請';
  }else{
   const list=await w.collection('ledger').orderBy('created','desc').get();
-  body=list.docs.filter(d=>d.data().kind!=='儲值').map(d=>{const v=d.data();return row(esc(v.kind)+' '+amounts(v.currency,v.delta)+'｜'+esc(timeText(v.created))+'<br>訂單 '+esc(v.source))}).join('')||'尚無消費記錄';
+  body=list.docs.filter(d=>d.data().kind!=='儲值').map(d=>{const v=d.data();return row(esc(v.kind)+' '+amounts(v.currency,v.delta)+'｜'+esc(timeText(v.created))+'<br>'+esc(v.reason||v.source))}).join('')||'尚無消費記錄';
  }
  if(user?.uid!==uid)return;
  show('儲值中心','<div class="balance">帳戶餘額<strong>'+amounts('TWD',balance.TWD||0)+'　'+amounts('HKD',balance.HKD||0)+'</strong><button onclick="recharge()">申請儲值</button></div>'+walletTabs()+body);
@@ -63,8 +63,8 @@ async function financeAdmin(){
  const [requests,promos]=await Promise.all([store.collection('topups').where('state','==','pending').get(),store.collection('promos').get()]);
  if(!isAdmin())return;
  const queue=requests.docs.map(d=>{const v=d.data();return row(amounts(v.currency,v.amount)+'｜'+esc(v.method)+'｜'+esc(v.reference)+'<br>會員 '+esc(v.owner)+'｜'+esc(timeText(v.created))+'<br><button data-review="'+esc(d.id)+'" data-ok="1">確認已收款並入帳</button> <button data-review="'+esc(d.id)+'">退件</button>')}).join('')||'目前沒有待核款項';
- const list=promos.docs.map(d=>{const p=d.data();return row('<b>'+esc(d.id)+'</b>｜滿 '+amounts(p.currency,p.minimum)+' 折 '+amounts(p.currency,p.discount)+'｜已使用 '+p.used+' / '+p.limit+'｜'+esc(p.category)+'<br>到期 '+esc(timeText(p.until))+' <button data-promo="'+esc(d.id)+'" data-active="'+(!p.active)+'">'+(p.active?'停用':'啟用')+'</button>')}).join('');
- show('儲值審核及優惠碼','<h3>待核帳</h3>'+queue+'<h3>優惠碼</h3><button onclick="promoForm()">建立優惠碼</button>'+list);
+ const list=promos.docs.map(d=>{const p=d.data();return row('<b>'+esc(d.id)+'</b>｜'+promoDescription(p)+'｜已使用 '+p.used+' / '+p.limit+'｜'+esc(p.category)+'<br>到期 '+esc(timeText(p.until))+' <button data-promo="'+esc(d.id)+'" data-active="'+(!p.active)+'">'+(p.active?'停用':'啟用')+'</button>')}).join('');
+ show('儲值審核及優惠碼','<h3>待核帳</h3>'+queue+'<h3>優惠碼</h3><button onclick="promoForm()">建立定額優惠碼</button> <button onclick="templateForm()">預設折扣券</button>'+list);
  document.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{if(!confirm('確認此筆儲值'+(b.dataset.ok?'已收到款項並入帳？':'退件？')))return;try{await reviewTopup(b.dataset.review,!!b.dataset.ok);await financeAdmin()}catch(e){report(e)}});
  document.querySelectorAll('[data-promo]').forEach(b=>b.onclick=async()=>{try{await promoRef(b.dataset.promo).update({active:b.dataset.active==='true'});await financeAdmin()}catch(e){report(e)}});
  }catch(e){report(e)}
@@ -92,6 +92,11 @@ function promoForm(){
 function discounted(quote,order,p,claim,now){
  demand(claim.state==='available','請先領取此券，或改選其他券');
  demand(p.active&&p.until.toMillis()>now&&p.used<p.limit,'優惠券已停用、到期或額滿');
+ if(p.rate){
+  const category=quote.itemKind==='禮物'?'禮物':playModes.includes(order.type)?'陪玩':'其他';
+  demand(p.category==='全項目通用'||p.category===category,'這張折扣券不適用於此項目');
+  return Math.round(quote.amount*p.rate/100);
+ }
  demand(p.currency===quote.currency&&quote.amount>=p.minimum&&(p.category==='全部'||p.category===order.type),'此券不適用於這筆報價');
  return Math.max(0,quote.amount-p.discount);
 }
@@ -104,9 +109,9 @@ async function orderFinance(id){
   const open=!['已取消','已完成'].includes(o.status);
   const manage=isAdmin(),mine=o.owner===uid;
   let body=row(esc(o.type)+'｜'+esc(o.service)+'<br>訂單 '+esc(id)+'｜'+esc(o.status));
-  if(q.state)body+=row(esc(orderState[q.state])+'<br>報價 '+amounts(q.currency,q.amount)+(q.total!==undefined?'｜折抵 '+amounts(q.currency,q.amount-q.total)+'｜實付 '+amounts(q.currency,q.total):''));
+  if(q.state)body+=row(esc(q.itemKind||'本單服務')+'｜'+esc(orderState[q.state])+'<br>報價 '+amounts(q.currency,q.amount)+(q.total!==undefined?'｜折抵 '+amounts(q.currency,q.amount-q.total)+'｜實付 '+amounts(q.currency,q.total):''));
   else body+=row('等待客服報價');
-  if(manage&&open&&(!q.state||q.state==='quoted'))body+='<form id="quoteForm">'+field('報價幣別','<select name="currency">'+opt(funds)+'</select>')+field('訂單原價',numberBox('amount'))+submit('送出報價')+'</form>';
+  if(manage&&open&&(!q.state||q.state==='quoted'))body+='<form id="quoteForm">'+field('報價項目','<select name="itemKind">'+opt(['本單服務','禮物'])+'</select>')+field('報價幣別','<select name="currency">'+opt(funds)+'</select>')+field('訂單原價',numberBox('amount'))+submit('送出報價')+'</form>';
   let choices=[];
   if(mine&&open&&q.state==='quoted'){
    const claims=await accountRef(uid).collection('coupons').where('state','==','available').get();
@@ -121,11 +126,12 @@ async function orderFinance(id){
   if(user?.uid!==uid)return;
   show('報價與付款',body);
   if($('quoteForm')){
+   $('quoteForm').elements.itemKind.value=q.itemKind||'本單服務';
    $('quoteForm').elements.currency.value=q.currency||'TWD';$('quoteForm').elements.amount.value=q.amount||'';
    onForm('quoteForm',async v=>{await store.runTransaction(async tx=>{
     const fresh=snapshotData(await tx.get(qr)),order=(await tx.get(or)).data();
     demand(!['已取消','已完成'].includes(order.status)&&(!fresh.state||fresh.state==='quoted'),'訂單狀態已變更');
-    tx.set(qr,{owner:o.owner,amount:whole(v.amount),currency:v.currency,state:'quoted',version:(fresh.version||0)+1});
+    tx.set(qr,{owner:o.owner,itemKind:v.itemKind,amount:whole(v.amount),currency:v.currency,state:'quoted',version:(fresh.version||0)+1});
    });await orderFinance(id)});
   }
   if($('consentForm')){
@@ -150,7 +156,7 @@ async function settle(id,action){
  await store.runTransaction(async tx=>{
   const q=(await tx.get(qr)).data(),o=(await tx.get(or)).data();
   demand(q&&q.owner===o.owner,'找不到有效報價');
-  if(action==='reopen'){demand(q.state==='confirmed','報價狀態已變更');tx.set(qr,{owner:q.owner,currency:q.currency,amount:q.amount,version:q.version+1,state:'quoted'});return}
+  if(action==='reopen'){demand(q.state==='confirmed','報價狀態已變更');tx.set(qr,{owner:q.owner,itemKind:q.itemKind||'本單服務',currency:q.currency,amount:q.amount,version:q.version+1,state:'quoted'});return}
   const refund=action==='refund';demand(q.state===(refund?'paid':'confirmed'),'這筆款項已處理或尚未授權');
   const w=accountRef(q.owner),balance=snapshotData(await tx.get(w))[q.currency]||0;
   if(!refund){
