@@ -1,0 +1,65 @@
+'use strict';
+const playModes = ['排位模式','娛樂模式／匹配','加頁手記'];
+const modeServices = {
+ '排位模式':['排位模式'],
+ '娛樂模式／匹配':['聯合狩獵','匹配'],
+ '加頁手記':['語音困難模式','不語音困難模式','語音噩夢模式','不語音噩夢模式']
+};
+const priceLists = {
+ '排位模式':['一般時段｜NT$220／小時／陪','副時段 18:00–19:00、21:00–22:00｜NT$210／小時／陪','段位 50 星以上｜每小時加 NT$20','每多一位板板｜每小時每位陪加 NT$30','02:00–06:00｜每小時每位陪加 NT$10','多陪一律 95 折；排位單陪不包勝。'],
+ '娛樂模式／匹配':['聯合狩獵、匹配｜NT$200／小時／陪','每多一位板板｜每小時每位陪加 NT$30','02:00–06:00｜每小時每位陪加 NT$10','多陪一律 95 折。'],
+ '加頁手記':['語音單陪｜困難 NT$200／小時，噩夢 NT$220／小時','不語音單陪｜困難 NT$180／小時，噩夢 NT$190／小時','魔王護｜每小時每位陪加 NT$30，包 95% 撤離率','雙護包 100% 撤離；摸金一律保最低 85% 撤離率。','每多一位板板｜每小時加 NT$30','02:00–06:00｜每小時每位陪加 NT$10','多陪皆 95 折，偶有免費小幫手隨機出沒。']
+};
+let currentPrices={...priceLists};
+async function prices(mode){
+ try{const snap=await store.collection('priceMenus').doc(mode).get();currentPrices[mode]=snap.exists?snap.data().lines:priceLists[mode]}catch{currentPrices[mode]=priceLists[mode]}
+ show(mode+'｜價格目','<p>新台幣（NT$）・台港時間 UTC+8</p>'+currentPrices[mode].map(s=>row(esc(s))).join('')+'<button class="gold submit" id="bookMode">預約服務</button>');
+ $('bookMode').onclick=()=>order(mode);
+}
+function loginEmail(input){
+ const name=input.trim().toLowerCase();
+ if(name.includes('@')){
+  if(name.endsWith('@accounts.mou.invalid'))throw {code:'請輸入自訂帳號名稱'};
+  return name;
+ }
+ if(!/^[a-z0-9_]{3,32}$/.test(name))throw {code:'帳號請用 3–32 個英文字母、數字或底線'};
+ return name+'@accounts.mou.invalid';
+}
+function groupOrder(mode){
+ if(!user){pending=mode;auth(false);return}
+ const map=mode==='加頁手記',rank=mode==='排位模式';
+ show(mode+'｜預約','<form id="groupForm"><div id="players"></div><button type="button" id="addPlayer">＋ 新增板板</button><div class="fields">'+
+ (rank?'':field('服務項目','<select name="service">'+opt(modeServices[mode])+'</select>'))+
+ (map?field('地圖','<select name="map">'+opt(['厄運之女','磷光症'])+'</select>')+'<label class="inlineCheck"><input type="checkbox" name="guard">需要魔王護服務</label>':'')+
+ field('陪陪人數','<select name="count">'+opt([1,2,3])+'</select>')+
+ field('開始時間（UTC+8）','<input required type="datetime-local" name="start">')+
+ field('結束時間（UTC+8）','<input required type="datetime-local" name="end">')+
+ field('付款方式','<select name="payment">'+opt(['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）'])+'</select>')+
+ field('陪陪安排','<select id="arrange" name="companion">'+opt(['客服安排','指定'])+'</select>')+
+ '<label id="specific" hidden>指定陪陪名稱<input name="companionName" maxlength="80"></label>'+
+ '<label class="wide">備註<textarea name="notes" maxlength="2000" placeholder="遊戲需求、其他事項"></textarea></label></div>'+submit('送出預約')+'</form>');
+ function addPlayer(){
+  const box=document.createElement('fieldset');box.className='player';
+  box.innerHTML='<legend>板板資料</legend><div class="fields">'+field('Discord ID','<input required name="discord" maxlength="80">')+field('遊戲內 ID','<input required name="game" maxlength="80">')+(rank?field('段位（含星數）','<input required name="rank" maxlength="60">'):'')+'</div>';
+  if($('players').children.length){const b=document.createElement('button');b.type='button';b.textContent='移除此位';b.onclick=()=>box.remove();box.append(b)}
+  $('players').append(box);
+ }
+ $('addPlayer').onclick=addPlayer;addPlayer();
+ const f=$('groupForm');$('arrange').onchange=()=>{const on=f.companion.value==='指定';$('specific').hidden=!on;f.companionName.required=on};
+ const orderRef=store.collection('orders').doc(),owner=user.uid;
+ onForm('groupForm',async v=>{
+  demand(user?.uid===owner,'請重新登入');demand(v.end>v.start,'結束時間必須晚於開始時間');
+  const players=Array.from(f.querySelectorAll('.player'),box=>({discord:box.querySelector('[name=discord]').value.trim(),game:box.querySelector('[name=game]').value.trim(),rank:rank?box.querySelector('[name=rank]').value.trim():''}));
+  demand(players.every(p=>p.discord&&p.game&&(!rank||p.rank)),'請填妥每位板板的資料');
+  const companionName=v.companion==='指定'?v.companionName.trim():'';
+  demand(v.companion!=='指定'||companionName,'請填寫指定陪陪');
+  await orderRef.set({type:mode,service:v.service||mode,nickname:players[0].discord,gameId:players[0].game,
+   players,count:Number(v.count),start:v.start,end:v.end,map:v.map||'',guard:!!v.guard,payment:v.payment,
+   companion:v.companion,companionName,notes:v.notes.trim(),owner,created:stamp(),status:statuses[0]});
+  show('預約已建立','<p>訂單已送交客服確認。</p><button class="submit" onclick="historyOrders()">查看我的訂單</button>');
+ });
+}
+function groupDetails(o){
+ if(!Array.isArray(o.players))return '';
+ return '<div class="record">'+o.players.map((p,i)=>'板板 '+(i+1)+'｜Discord '+esc(p?.discord)+'｜遊戲 ID '+esc(p?.game)+(p?.rank?'｜段位 '+esc(p.rank):'')).join('<br>')+'<br>陪陪 '+esc(o.count)+' 位｜結束 '+esc(o.end)+(o.map?'<br>地圖 '+esc(o.map)+'｜魔王護 '+(o.guard?'需要':'不需要'):'')+'</div>';
+}
