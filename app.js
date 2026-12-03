@@ -100,9 +100,34 @@ async function historyOrders(){
  }catch(err){errorMessage(err)}
 }
 async function adminPanel(tab='orders'){
- if(!isAdmin())return toast('僅限管理員');const serial=generation;
- try{const [members,orders]=await Promise.all([store.collection('members').get(),store.collection('orders').get()]);
- if(serial!==generation)return;db={users:members.docs.map(d=>({...d.data(),uid:d.id})),orders:records(orders)};renderAdmin(tab)}catch(err){errorMessage(err)}
+ if(!isAdmin())return toast('僅限管理員');
+ const serial=generation, account=authService.currentUser;
+ if(!account || account.uid!==user.uid)return toast('登入帳戶已變更，請重新登入');
+ const options={source:'server'};
+ try{
+  const token=await account.getIdTokenResult(true);
+  if(serial!==generation)return;
+  if(token.claims.email_verified!==true){
+   show('管理後台','<p>Firebase 的登入憑證尚未確認信箱已驗證。請完成驗證後重新登入。</p>');
+   return;
+  }
+  const role=await store.collection('admins').doc(account.uid).get(options);
+  if(serial!==generation)return;
+  if(!role.exists){
+   adminAccess=false;refresh();
+   return show('管理後台','<p>目前登入帳戶的管理員文件不存在。請店主核對 admins 集合中的文件 ID。</p><p>UID：'+esc(account.uid)+'</p>');
+  }
+  const results=await Promise.allSettled([store.collection('members').get(options),store.collection('orders').get(options)]);
+  if(serial!==generation)return;
+  const denied=results.flatMap((result,i)=>result.status==='rejected'&&result.reason?.code==='permission-denied'?[['會員清單（members）','訂單清單（orders）'][i]]:[]);
+  if(denied.length){
+   return show('管理後台','<p>已確認信箱驗證與管理員文件。Firestore 拒絕讀取：'+denied.join('、')+'。</p><p>請店主核對正式資料庫目前發布的讀取規則。</p><p>UID：'+esc(account.uid)+'</p>');
+  }
+  const failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;
+  const [members,orders]=results.map(result=>result.value);
+  db={users:members.docs.map(d=>({...d.data(),uid:d.id})),orders:records(orders)};
+  renderAdmin(tab);
+ }catch(err){if(serial===generation)errorMessage(err)}
 }
 async function updateStatus(i,status){
  const id=db.orders[i].key,order=store.collection('orders').doc(id);
