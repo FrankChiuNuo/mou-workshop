@@ -53,7 +53,7 @@ async function wallet(tab='消費記錄'){
 function normalizeCode(input){const code=input.trim().toUpperCase();demand(/^[A-Z0-9_-]{1,32}$/.test(code),'優惠碼限 1–32 個英文字母、數字、底線或連字號');return code}
 function recharge(){
  if(!user)return auth(false);
- show('儲值申請','<p>請先向客服取得收款資訊。付款後填寫下表，客服核帳後即會入帳。</p><form id="topupForm">'+field('付款方式','<select name="method">'+opt(['台幣匯款','台幣無卡','AlipayHK','PayMe'])+'</select>')+field('實付金額（原幣整數）',numberBox('amount'))+field('交易參考號或匯款末碼','<input name="reference" required maxlength="80">')+submit('送出核帳申請')+'</form>');
+ show('儲值申請','<p>請聯絡 Discord ID：<a href="https://discord.com/users/636140991123816449" target="_blank" rel="noopener noreferrer" style="color:var(--gold);text-decoration:underline">@636140991123816449</a> 取得收款資訊。付款後填寫下表，客服核帳後即會入帳。</p><form id="topupForm">'+field('付款方式','<select name="method">'+opt(['台幣匯款','台幣無卡','AlipayHK','PayMe'])+'</select>')+field('實付金額（原幣整數）',numberBox('amount'))+field('交易參考號或匯款末碼','<input name="reference" required maxlength="80">')+submit('送出核帳申請')+'</form>');
  const ref=store.collection('topups').doc();
  onForm('topupForm',async v=>{const reference=v.reference.trim();demand(reference,'請填寫交易參考號');await ref.set({owner:user.uid,method:v.method,currency:v.method.startsWith('台幣')?'TWD':'HKD',amount:whole(v.amount),reference,state:'pending',created:stamp()});await wallet('儲值記錄')});
 }
