@@ -1,7 +1,7 @@
 const DOCUMENTS = 'projects/mou-workshop/databases/(default)/documents';
 const DEFAULT_CHANNEL = '1576626181216804894';
 const STORE_URL = 'https://frankchiunuo.github.io/mou-workshop/';
-const SERVICES = ['求生者排位','監管者排位相關陪練','其他／客服確認','一般匹配','娛樂模式','自訂陪練','加頁手記服務','日常任務','推理之徑','活動任務'];
+const SERVICES = ['排位模式','聯合狩獵','匹配','語音困難模式','不語音困難模式','語音噩夢模式','不語音噩夢模式','求生者排位','監管者排位相關陪練','其他／客服確認','一般匹配','娛樂模式','自訂陪練','加頁手記服務','日常任務','推理之徑','活動任務'];
 
 function request(url, options, label) {
   let response;
