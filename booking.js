@@ -38,11 +38,18 @@ function groupOrder(mode){
  field('陪陪安排','<select id="arrange" name="companion">'+opt(['客服安排','指定'])+'</select>')+
  '<label id="specific" hidden>指定陪陪名稱<input name="companionName" maxlength="80"></label>'+
  '<label class="wide">備註<textarea name="notes" maxlength="2000" placeholder="遊戲需求、其他事項"></textarea></label></div>'+submit('送出預約')+'</form>');
+ const maxPlayers=3;
+ function refreshAddPlayer(){
+  const full=$('players').children.length>=maxPlayers;
+  $('addPlayer').disabled=full;
+  $('addPlayer').textContent=full?'已達上限（3 位板板）':'＋ 新增板板（最多 3 位）';
+ }
  function addPlayer(){
+  if($('players').children.length>=maxPlayers)return;
   const box=document.createElement('fieldset');box.className='player';
   box.innerHTML='<legend>板板資料</legend><div class="fields">'+field('Discord ID','<input required name="discord" maxlength="80">')+field('遊戲內 ID','<input required name="game" maxlength="80">')+(rank?field('段位（含星數）','<input required name="rank" maxlength="60">'):'')+'</div>';
-  if($('players').children.length){const b=document.createElement('button');b.type='button';b.textContent='移除此位';b.onclick=()=>box.remove();box.append(b)}
-  $('players').append(box);
+  if($('players').children.length){const b=document.createElement('button');b.type='button';b.textContent='移除此位';b.onclick=()=>{box.remove();refreshAddPlayer()};box.append(b)}
+  $('players').append(box);refreshAddPlayer();
  }
  $('addPlayer').onclick=addPlayer;addPlayer();
  const f=$('groupForm');$('arrange').onchange=()=>{const on=f.companion.value==='指定';$('specific').hidden=!on;f.companionName.required=on};
@@ -50,6 +57,7 @@ function groupOrder(mode){
  onForm('groupForm',async v=>{
   demand(user?.uid===owner,'請重新登入');demand(v.end>v.start,'結束時間必須晚於開始時間');
   const players=Array.from(f.querySelectorAll('.player'),box=>({discord:box.querySelector('[name=discord]').value.trim(),game:box.querySelector('[name=game]').value.trim(),rank:rank?box.querySelector('[name=rank]').value.trim():''}));
+  demand(players.length>=1&&players.length<=maxPlayers,'每筆預約限 1–3 位板板');
   demand(players.every(p=>p.discord&&p.game&&(!rank||p.rank)),'請填妥每位板板的資料');
   const companionName=v.companion==='指定'?v.companionName.trim():'';
   demand(v.companion!=='指定'||companionName,'請填寫指定陪陪');
