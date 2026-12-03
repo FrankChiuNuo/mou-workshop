@@ -15,7 +15,7 @@ async function loadCampaigns(){
 async function campaignAdmin(){
  if(!isAdmin())return;
  try{const list=await campaigns.orderBy('position').get();if(!isAdmin())return;
- show('活動管理','<button id="newCampaign">新增活動</button> <button onclick="editPrices()">編輯價格目</button>'+list.docs.map((d,i)=>row(esc(d.data().title)+'｜'+(d.data().published?'展示中':'草稿')+' <button data-edit="'+i+'">編輯</button>')).join(''));
+ show('活動管理','<button id="newCampaign">新增活動</button> <button onclick="editPrices()">編輯價目表</button>'+list.docs.map((d,i)=>row(esc(d.data().title)+'｜'+(d.data().published?'展示中':'草稿')+' <button data-edit="'+i+'">編輯</button>')).join(''));
  $('newCampaign').onclick=()=>campaignForm(campaigns.doc(),{position:list.size+1});
  document.querySelectorAll('[data-edit]').forEach(b=>{const d=list.docs[Number(b.dataset.edit)];b.onclick=()=>campaignForm(d.ref,d.data())});
  }catch(e){report(e)}
@@ -89,7 +89,7 @@ async function editPrices(mode=playModes[0]){
  const ref=store.collection('priceMenus').doc(mode),snap=await ref.get();
  if(!isAdmin())return;
  const lines=snap.exists?snap.data().lines:priceLists[mode];
- show('編輯價格目',field('服務模式','<select id="priceMode">'+opt(playModes)+'</select>')+'<form id="priceForm">'+field('價目（每行一項）','<textarea rows="10" name="lines" required maxlength="4000">'+esc(lines.join('\n'))+'</textarea>')+submit('儲存價格目')+'</form>');
+ show('編輯價目表',field('服務模式','<select id="priceMode">'+opt(playModes)+'</select>')+'<form id="priceForm">'+field('價目（每行一項）','<textarea rows="10" name="lines" required maxlength="4000">'+esc(lines.join('\n'))+'</textarea>')+submit('儲存價目表')+'</form>');
  $('priceMode').value=mode;$('priceMode').onchange=e=>editPrices(e.target.value);
  onForm('priceForm',async v=>{const lines=v.lines.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);demand(lines.length>0&&lines.length<=60,'請填寫 1–60 行');await ref.set({lines,updated:stamp()});toast('價目已儲存');await campaignAdmin()});
  }catch(e){report(e)}
