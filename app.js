@@ -64,10 +64,41 @@ async function submitOrder(e,type){
  catch(err){errorMessage(err)}finally{button.disabled=false}
 }
 function records(snap){return snap.docs.map(d=>({...d.data(),key:d.id})).sort((a,b)=>b.created.toMillis()-a.created.toMillis()).map(o=>({...o,created:o.created.toDate().toLocaleString('zh-TW')}))}
-async function historyOrders(){if(!user)return auth(false);const serial=generation;try{
- const orders=records(await store.collection('orders').where('owner','==',user.uid).get());if(serial!==generation)return;
- show('我的訂單',orders.map(o=>'<div class="record"><b>'+esc(o.type)+' · '+esc(o.service)+'</b><br>'+esc(o.created)+'｜'+esc(o.status)+groupDetails(o)+'<br><button data-order="'+esc(o.key)+'" onclick="orderFinance(this.dataset.order)">查看報價與付款</button></div>').join('')||'<p>目前沒有訂單。</p>')
- }catch(err){errorMessage(err)}}
+async function historyTariffs(orders){
+ const modes=[...new Set(orders.filter(o=>playModes.includes(o.type)&&o.end).map(o=>o.type))];
+ const entries=await Promise.all(modes.map(async mode=>{
+  try{
+   const snap=await store.collection('priceMenus').doc(mode).get({source:'server'});
+   return [mode,readTariff(mode,snap.exists?snap.data().lines:priceLists[mode])];
+  }catch{return [mode,null]}
+ }));
+ return new Map(entries);
+}
+function historyEstimate(o,tariffs){
+ const pending='試算價格：請等客服確認';
+ if(!playModes.includes(o.type))return pending;
+ if(!o.start||!o.end||!Array.isArray(o.players)||!o.players.length||![1,2,3].includes(o.count))return pending+'（訂單缺少完整計價資料）';
+ if(!tariffs.get(o.type)||!modeServices[o.type].includes(o.service))return pending;
+ const form={...o,playerCount:o.players.length,starTier:'low'};
+ const estimate=tier=>estimateOrder(o.type,tariffs.get(o.type),{...form,starTier:tier});
+ if(o.type===playModes[0]){
+  // Earlier orders stored free-text ranks but not the selected 50-star tier.
+  const stars=o.players.map(p=>String(p?.rank||'').trim().match(/^(?:[^0-9未滿低於以下以上至到-]*?)([0-9]+)\s*星$/u));
+  if(stars.some(m=>m&&Number(m[1])>=50))return '依目前價目表試算：'+estimate('high');
+  if(stars.some(m=>!m))return '依目前價目表試算：未滿 50 星 '+estimate('low')+'；50 星以上 '+estimate('high');
+ }
+ return '依目前價目表試算：'+estimate('low');
+}
+async function historyOrders(){
+ if(!user)return auth(false);
+ const serial=generation;
+ try{
+  const orders=records(await store.collection('orders').where('owner','==',user.uid).get());
+  const tariffs=await historyTariffs(orders);
+  if(serial!==generation)return;
+  show('我的訂單',orders.map(o=>'<div class="record"><b>'+esc(o.type)+' · '+esc(o.service)+'</b><br>'+esc(o.created)+'｜'+esc(o.status)+groupDetails(o)+'<p><strong>'+esc(historyEstimate(o,tariffs))+'</strong><br><small>非最終價格，需等客服確認。</small></p><button data-order="'+esc(o.key)+'" onclick="orderFinance(this.dataset.order)">查看報價與付款</button></div>').join('')||'<p>目前沒有訂單。</p>');
+ }catch(err){errorMessage(err)}
+}
 async function adminPanel(tab='orders'){
  if(!isAdmin())return toast('僅限管理員');const serial=generation;
  try{const [members,orders]=await Promise.all([store.collection('members').get(),store.collection('orders').get()]);
