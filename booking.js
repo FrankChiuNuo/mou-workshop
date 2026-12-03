@@ -13,7 +13,7 @@ const priceLists = {
 let currentPrices={...priceLists};
 async function prices(mode){
  try{const snap=await store.collection('priceMenus').doc(mode).get();currentPrices[mode]=snap.exists?snap.data().lines:priceLists[mode]}catch{currentPrices[mode]=priceLists[mode]}
- show(mode+'｜價格目','<p>新台幣（NT$）・台港時間 UTC+8</p>'+currentPrices[mode].map(s=>row(esc(s))).join('')+'<button class="gold submit" id="bookMode">預約服務</button>');
+ show(mode+'｜價目表','<p>新台幣（NT$）・台港時間 UTC+8</p>'+currentPrices[mode].map(s=>row(esc(s))).join('')+'<button class="gold submit" id="bookMode">預約服務</button>');
  $('bookMode').onclick=()=>order(mode);
 }
 function loginEmail(input){
