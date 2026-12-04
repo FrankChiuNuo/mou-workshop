@@ -25,7 +25,7 @@ function webhook(props) {
 
 function send(url, content) {
   return request(url + '?wait=true', {method:'post', contentType:'application/json',
-    payload:JSON.stringify({content:content, allowed_mentions:{parse:[]}, flags:4})}, 'Discord 通知');
+    payload:JSON.stringify(typeof content==='string'?{content,allowed_mentions:{parse:[]}}:{embeds:[content],allowed_mentions:{parse:[]}})}, 'Discord 通知');
 }
 
 function ordersAfter(cursor) {
@@ -33,7 +33,7 @@ function ordersAfter(cursor) {
   if (cursor.name) values.push({referenceValue:cursor.name});
   const structuredQuery = {
     from:[{collectionId:'orders'}],
-    select:{fields:['created','service','start'].map(fieldPath => ({fieldPath}))},
+    select:{fields:['created','service','type','start','end','count','map','guard','companion','payment','status','archived'].map(fieldPath => ({fieldPath}))},
     orderBy:['created','__name__'].map(fieldPath => ({field:{fieldPath}, direction:'ASCENDING'})),
     startAt:{values:values, before:false}, limit:50
   };
@@ -71,15 +71,27 @@ function notifyOrders() {
     const url = webhook(props);
     for (const order of orders) {
       const fields = order.fields;
-      const service = fields.service.stringValue;
-      const start = fields.start.stringValue;
-      const id = order.name.split('/').pop();
-      const message = ['mou小工坊｜新訂單', '訂單編號：' + (/^[a-zA-Z0-9_-]{1,100}$/.test(id) ? id : '請至後台查看'),
-        '服務項目：' + (SERVICES.includes(service) ? service : '請至後台查看'),
-        '預約時間：' + (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start) ? start.replace('T',' ') : '請至後台查看'),
-        '管理員登入：' + STORE_URL];
-      send(url, message.join('\n'));
+      if (!fields.archived?.booleanValue && fields.status?.stringValue !== '已取消') {
+        send(url, orderEmbed(order));
+      }
       props.setProperty('ORDER_CURSOR', JSON.stringify({time:fields.created.timestampValue, name:order.name}));
     }
   } finally { lock.releaseLock(); }
+}
+
+function orderEmbed(order) {
+  const f=order.fields;
+  const safe=(key,options)=>options.includes(f[key]?.stringValue)?f[key].stringValue:'請至後台查看';
+  const when=key=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(f[key]?.stringValue)?f[key].stringValue.replace('T',' '):'未提供';
+  const id=order.name.split('/').pop();
+  const fields=[
+    {name:'訂單編號',value:/^[A-Za-z0-9_-]{1,100}$/.test(id)?id:'請至後台查看'},
+    {name:'服務項目',value:safe('service',SERVICES),inline:true},
+    {name:'陪陪人數',value:['1','2','3'].includes(String(f.count?.integerValue))?f.count.integerValue+' 位':'未提供',inline:true},
+    {name:'預約時段（台港時間）',value:when('start')+' ～ '+when('end')},
+    {name:'付款方式',value:safe('payment',['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）']),inline:true},
+    {name:'陪陪安排',value:safe('companion',['客服安排','指定','自選']),inline:true}
+  ];
+  if(f.type?.stringValue==='加頁手記')fields.push({name:'地圖及需求',value:safe('map',['厄運之女','磷光症'])+'｜'+(f.guard?.booleanValue?'需要魔王護':'一般陪玩')});
+  return {title:'mou小工坊｜新預約',url:STORE_URL,color:0xd8b77e,fields,timestamp:f.created.timestampValue,footer:{text:'點標題進入網站，再開啟管理後台'}};
 }
