@@ -33,12 +33,14 @@ async function wallet(tab='消費記錄'){
  else if(tab==='我的優惠券'){
   const list=await w.collection('coupons').get();
   body=(await Promise.all(list.docs.map(async d=>{const p=snapshotData(await promoRef(d.id).get());return row(esc(d.id)+'｜'+(d.data().state==='used'?'已使用':p.active&&p.until?.toMillis()>Date.now()&&p.used<p.limit?'可使用':'已停用、到期或額滿')+'<br>'+promoDescription(p)+'｜'+esc(p.category)+'｜期限 '+esc(timeText(p.until)))}))).join('')||'尚無優惠券';
- }else if(tab==='儲值記錄'){
-  const list=await store.collection('topups').where('owner','==',uid).get();
-  body=list.docs.sort((a,b)=>b.data().created.toMillis()-a.data().created.toMillis()).map(d=>{const v=d.data();return row(esc(timeText(v.created))+'｜'+amounts(v.currency,v.amount)+'｜'+esc(({pending:'待核帳',approved:'已入帳',rejected:'已退件'})[v.state])+'<br>申請編號 '+esc(d.id))}).join('')||'尚無儲值申請';
  }else{
   const list=await w.collection('ledger').orderBy('created','desc').get();
-  body=list.docs.filter(d=>d.data().kind!=='儲值').map(d=>{const v=d.data();return row(esc(v.kind)+' '+amounts(v.currency,v.delta)+'｜'+esc(timeText(v.created))+'<br>'+esc(v.reason||v.source))}).join('')||'尚無消費記錄';
+  const credits=tab==='儲值記錄';
+  const entries=list.docs.map(d=>d.data()).filter(v=>credits?v.delta>0:v.kind==='訂單付款'&&v.delta<0);
+  const totals={TWD:0,HKD:0};
+  for(const v of entries)totals[v.currency]+=v.delta;
+  const summary=credits?'<details class="record"><summary>查看累積增加餘額</summary><p>'+funds.map(c=>amounts(c,totals[c])).join('　')+'</p></details>':'';
+  body=summary+(entries.map(v=>row(esc(timeText(v.created))+'｜'+esc(v.kind)+' '+amounts(v.currency,v.delta)+'<br>'+esc(v.reason||v.source))).join('')||(credits?'尚無增加餘額的紀錄':'尚無扣款訂單'));
  }
  if(user?.uid!==uid)return;
  show('儲值中心','<div class="balance">帳戶餘額<strong>'+amounts('TWD',balance.TWD||0)+'　'+amounts('HKD',balance.HKD||0)+'</strong><button onclick="recharge()">申請儲值</button></div>'+walletTabs()+body);
