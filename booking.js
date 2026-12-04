@@ -116,7 +116,8 @@ function groupOrder(mode){
  }
  $('addPlayer').onclick=addPlayer;addPlayer();
  $('arrange').onchange=()=>{const on=f.companion.value==='指定';$('specific').hidden=!on;f.companionName.required=on};
- const orderRef=store.collection('orders').doc(),owner=user.uid;
+ const owner=user.uid;
+ let orderRef;
  onForm('groupForm',async v=>{
   demand(user?.uid===owner,'請重新登入');demand(v.end>v.start,'結束時間必須晚於開始時間');
   const players=Array.from(f.querySelectorAll('.player'),box=>({discord:box.querySelector('[name=discord]').value.trim(),game:box.querySelector('[name=game]').value.trim(),rank:rank?box.querySelector('[name=rank]').value.trim():''}));
@@ -126,13 +127,23 @@ function groupOrder(mode){
   demand(v.companion!=='指定'||companionName,'請填寫指定陪陪');
   await menuReady;
   const estimate=estimateOrder(mode,rates,{...v,playerCount:players.length});
+  if(!orderRef)orderRef=store.collection('orders').doc(reservationCode(mode,v.service));
   await orderRef.set({type:mode,service:v.service||mode,nickname:players[0].discord,gameId:players[0].game,
    players,count:Number(v.count),start:v.start,end:v.end,map:v.map||'',guard:!!v.guard,payment:v.payment,
    companion:v.companion,companionName,notes:v.notes.trim(),owner,created:stamp(),status:statuses[0]});
-  show('預約已建立','<div class="record"><strong>'+esc(estimate)+'</strong><br>試算金額非最終價格，需等客服確認。</div><p>訂單已送交客服確認。</p><button class="submit" onclick="historyOrders()">查看我的訂單</button>');
+  show('預約已建立','<div class="record">訂單編號 '+esc(orderRef.id)+'<br><strong>'+esc(estimate)+'</strong><br>試算金額非最終價格，需等客服確認。</div><p>訂單已送交客服確認。</p><button class="submit" onclick="historyOrders()">查看我的訂單</button>');
  });
 }
 function groupDetails(o){
  if(!Array.isArray(o.players))return '';
  return '<div class="record">'+o.players.map((p,i)=>'板板 '+(i+1)+'｜Discord '+esc(p?.discord)+'｜遊戲 ID '+esc(p?.game)+(p?.rank?'｜段位 '+esc(p.rank):'')).join('<br>')+'<br>陪陪 '+esc(o.count)+' 位｜結束 '+esc(o.end)+(o.map?'<br>地圖 '+esc(o.map)+'｜魔王護 '+(o.guard?'需要':'不需要'):'')+'</div>';
+}
+
+function reservationCode(mode,service,now=new Date()){
+ const prefix=mode==='排位模式'?'RK':mode==='加頁手記'?'JR':service==='匹配'?'MT':'EN';
+ const taipei=new Date(now.getTime()+8*3600000).toISOString();
+ const date=taipei.slice(0,10).replace(/-/g,'');
+ const clock=taipei.slice(11,19).replace(/:/g,'');
+ const suffix=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
+ return prefix+'-'+date+'-'+clock+'-'+suffix;
 }

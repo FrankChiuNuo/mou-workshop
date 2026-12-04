@@ -5,14 +5,78 @@ const $=id=>document.getElementById(id), modal=$('modal');
 let user=null, pending=null, timer, adminAccess=false, generation=0, registrationName='';
 let db={users:[],orders:[]};
 const isAdmin=()=>!!user && adminAccess;
-function toast(s){(modal.open?modal:document.body).appendChild($('toast'));$('toast').textContent=s;$('toast').classList.remove('hidden');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.add('hidden'),3000)}function show(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!modal.open)modal.showModal()}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function go(p){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));['home','play','grind'].forEach(x=>$(x).classList.toggle('hidden',p!=='home'&&p!==x));$('coming').classList.toggle('hidden',!['points','games'].includes(p));$('comingTitle').textContent=p==='points'?'積分區':'小遊戲';if(p!=='home')document.querySelector('nav').scrollIntoView({behavior:'smooth',block:'start'})}function setTheme(v){document.body.classList.toggle('light',v==='light');try{localStorage.setItem('manor-theme',v)}catch(e){}}try{setTheme(localStorage.getItem('manor-theme')||'dark')}catch(e){setTheme('dark')}function settings(){show('網站設定',`<div class="settingrow">外觀主題 <div><button onclick="setTheme('dark')">深色</button> <button onclick="setTheme('light')">淺色</button></div></div><p class="muted">主題偏好會保存在此瀏覽器。</p>`)}function account(){if(!user)return auth(false);show('會員中心',`<div class="balance">會員 ID <strong>${esc(user.id)}</strong><small>由系統生成，由店家管理。</small></div><form onsubmit="rename(event)"><label>顯示名稱<input name="display" required maxlength="30" value="${esc(user.display)}"></label><button class="submit gold">儲存名稱</button></form><div class="settingrow">${user.email.endsWith('@accounts.mou.invalid')?'':'<button onclick="verifyEmail()">驗證信箱</button>'}<button onclick="historyOrders()">我的訂單</button><button onclick="logout()">登出</button></div>`)}function refresh(){$('accountBtn').textContent=user?user.display:'登入 / 註冊';$('adminBtn').classList.toggle('hidden',!isAdmin())}function auth(reg){show(reg?'註冊會員':'會員登入',`<form onsubmit="authenticate(event,${reg})"><div class="fields"><label class="wide">帳號或電子郵件<input type="text" name="account" required maxlength="254" autocomplete="username"></label><label class="wide">密碼<input name="password" type="password" required minlength="6" autocomplete="${reg?'new-password':'current-password'}"></label>${reg?'<label class="wide">顯示名稱<input name="display" required maxlength="30"></label>':''}</div><button class="gold submit">${reg?'建立帳號':'登入'}</button></form><div class="settingrow"><small>自訂帳號可用 3–32 個英文字母、數字或底線，也可使用電子郵件。</small><button onclick="auth(${!reg})">${reg?'已有帳號':'註冊新帳號'}</button></div>`)}function options(arr){return arr.map(x=>`<option>${esc(x)}</option>`).join('')}function order(type){if(playModes.includes(type))return groupOrder(type);const services={'排位模式':['求生者排位','監管者排位相關陪練','其他／客服確認'],'娛樂模式／匹配':['一般匹配','娛樂模式','自訂陪練','其他／客服確認'],'加頁手記':['加頁手記服務','其他／客服確認'],'代肝委託':['日常任務','推理之徑','活動任務','其他／客服確認']};show(type+'｜下單表單',`<form id="orderForm" onsubmit="submitOrder(event,'${type}')"><div class="fields"><label>板板暱稱<input name="nickname" required value="${esc(user?.display||'')}" placeholder="請輸入暱稱"></label><label>遊戲內 ID<input name="gameId" required placeholder="請輸入遊戲 ID"></label><label>服務項目<select name="service" required>${options(services[type])}</select></label><label>開始時間<input name="start" type="datetime-local" required></label><label class="wide">付款方式<select name="payment" onchange="paymentHint(this)">${options(['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）'])}</select><small id="payHint"></small></label><label class="wide">陪陪安排<select name="companion" onchange="$('chosen').classList.toggle('hidden',this.selectedIndex===0);$('companionName').required=this.selectedIndex!==0">${options(['客服安排','自選','指定'])}</select></label><label id="chosen" class="wide hidden">陪陪名稱<input id="companionName" name="companionName" placeholder="請輸入欲選擇的陪陪名稱"></label><label class="wide">備註<textarea name="notes" rows="3" placeholder="段位、遊戲需求、其他注意事項（選填）"></textarea></label></div><p class="muted">實際價格與付款由客服確認，網站僅受理預約。</p><button class="gold submit">${user?'送出預約':'登入後送出預約'}</button></form>`)}function paymentHint(s){$('payHint').textContent=s.selectedIndex>=2?'首次使用此付款方式須由客服驗證。':''}const statuses=['待客服確認','待付款','已接單','服務中','已完成','已取消'];
+function toast(s){(modal.open?modal:document.body).appendChild($('toast'));$('toast').textContent=s;$('toast').classList.remove('hidden');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.add('hidden'),3000)}function show(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!modal.open)modal.showModal()}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function go(p){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));['home','play'].forEach(x=>$(x).classList.toggle('hidden',p!=='home'&&p!==x));$('coming').classList.toggle('hidden',!['points','games'].includes(p));$('comingTitle').textContent=p==='points'?'積分區':'小遊戲';if(p!=='home')document.querySelector('nav').scrollIntoView({behavior:'smooth',block:'start'})}function setTheme(v){document.body.classList.toggle('light',v==='light');try{localStorage.setItem('manor-theme',v)}catch(e){}}try{setTheme(localStorage.getItem('manor-theme')||'dark')}catch(e){setTheme('dark')}function settings(){show('網站設定',`<div class="settingrow">外觀主題 <div><button onclick="setTheme('dark')">深色</button> <button onclick="setTheme('light')">淺色</button></div></div><p class="muted">主題偏好會保存在此瀏覽器。</p>`)}function account(){if(!user)return auth(false);show('會員中心',`<div class="balance">會員 ID <strong>${esc(user.id)}</strong><small>由系統生成，由店家管理。</small></div><form onsubmit="rename(event)"><label>顯示名稱<input name="display" required maxlength="30" value="${esc(user.display)}"></label><button class="submit gold">儲存名稱</button></form><div class="settingrow">${user.email.endsWith('@accounts.mou.invalid')?'':'<button onclick="verifyEmail()">驗證信箱</button>'}<button onclick="historyOrders()">我的訂單</button><button onclick="logout()">登出</button></div>`)}function refresh(){$('accountBtn').textContent=user?user.display:'登入 / 註冊';$('adminBtn').classList.toggle('hidden',!isAdmin());syncPending()}function auth(reg){show(reg?'註冊會員':'會員登入',`<form onsubmit="authenticate(event,${reg})"><div class="fields"><label class="wide">帳號或電子郵件<input type="text" name="account" required maxlength="254" autocomplete="username"></label><label class="wide">密碼<input name="password" type="password" required minlength="6" autocomplete="${reg?'new-password':'current-password'}"></label>${reg?'<label class="wide">顯示名稱<input name="display" required maxlength="30"></label>':''}</div><button class="gold submit">${reg?'建立帳號':'登入'}</button></form><div class="settingrow"><small>自訂帳號可用 3–32 個英文字母、數字或底線，也可使用電子郵件。</small><button onclick="auth(${!reg})">${reg?'已有帳號':'註冊新帳號'}</button></div>`)}function options(arr){return arr.map(x=>`<option>${esc(x)}</option>`).join('')}function order(type){if(playModes.includes(type))return groupOrder(type);toast('此服務已停止受理')}function paymentHint(s){$('payHint').textContent=s.selectedIndex>=2?'首次使用此付款方式須由客服驗證。':''}const statuses=['待客服確認','待付款','已接單','服務中','已完成','已取消'];
+
+function orderCategory(o){
+ if(o.type==='娛樂模式／匹配')return /匹配/.test(o.service)?'匹配模式':'娛樂模式';
+ return o.type;
+}
+function isClosed(status){return status==='已完成'||status==='已取消'}
+function searchText(value){return String(value??'').normalize('NFKC').toLowerCase().trim()}
+function matchesOrder(o,query){
+ const fields=[o.key,o.type,o.service,o.status,o.nickname,o.gameId,o.owner,o.start,o.end,o.map,o.payment,o.companion,o.companionName,o.notes];
+ for(const p of o.players||[])fields.push(p.discord,p.game,p.rank);
+ const text=searchText(fields.join(' '));
+ return searchText(query).split(/\s+/).every(word=>text.includes(word));
+}
+let stopPending=null,pendingUid='',pendingCount=0;
+function syncPending(){
+ const uid=isAdmin()?user.uid:'';
+ if(pendingUid===uid)return;
+ if(stopPending)stopPending();stopPending=null;pendingUid=uid;paintPending(0);
+ if(uid)stopPending=store.collection('orders').where('status','==','待客服確認').onSnapshot(s=>{
+  if(pendingUid===uid)paintPending(s.docs.filter(d=>!d.data().archived).length);
+ },()=>{if(pendingUid===uid)paintPending(0)});
+}
+function paintPending(n){
+ pendingCount=n;
+ document.querySelectorAll('[data-pending]').forEach(el=>{
+  el.hidden=!n;el.textContent=String(n);el.setAttribute('aria-label',n+' 筆待確認預約');
+ });
+}
 function renderAdmin(tab='orders'){
- if(!isAdmin())return toast('僅限管理員');
- const members=db.users.map(u=>[u.email,u]);
- let body=`<div class="adminstats"><div>會員數<strong>${members.length}</strong></div><div>全部訂單<strong>${db.orders.length}</strong></div><div>待處理<strong>${db.orders.filter(o=>!o.status||o.status==='待客服確認').length}</strong></div></div><div class="tabs"><button onclick="adminPanel('orders')">訂單管理</button><button onclick="adminPanel('members')">會員管理</button><button onclick="financeAdmin()">儲值審核及優惠碼</button><button onclick="campaignAdmin()">活動管理</button></div>`;
- if(tab==='orders')body+=db.orders.length?db.orders.map((o,i)=>`<div class="record"><b>${esc(o.type)}｜${esc(o.service)}</b>${groupDetails(o)}<p>板板：${esc(o.nickname)}　會員：${esc(o.owner)}<br>遊戲 ID：${esc(o.gameId)}<br>開始：${esc(o.start)}<br>付款：${esc(o.payment)}<br>陪陪：${esc(o.companion)} ${esc(o.companionName)}<br>備註：${esc(o.notes)}<br><small>建立：${esc(o.created)}</small></p><button data-order="${esc(o.key)}" onclick="orderFinance(this.dataset.order)">報價與收款</button><label>訂單狀態<select onchange="updateStatus(${i},this.value)">${statuses.map(v=>`<option ${v===(o.status||statuses[0])?'selected':''}>${v}</option>`).join('')}</select></label></div>`).join(''):'<p class="muted">尚無訂單，可先用一般會員建立訂單。</p>';
- else body+=members.length?members.map(([a,u],i)=>`<div class="record"><b>${esc(u.display)}</b><p>帳號：${esc(a.replace(/@accounts\.mou\.invalid$/,''))}</p><button onclick="adjustForm(${i})">餘額調整與紀錄</button><form onsubmit="editMember(event,${i})"><label>會員 ID<input name="id" required pattern="[A-Za-z0-9]{8}" maxlength="8" value="${esc(u.id)}"></label><button class="submit">儲存會員 ID</button></form></div>`).join(''):'<p class="muted">尚無一般會員。</p>';
- show('管理後台',body+'<p class="muted">訂單狀態與會員資料已連接 Firestore。</p>');
+ if(!isAdmin())return;
+ const orders=db.orders, members=db.users;
+ const badge='<span class="pendingBadge" data-pending hidden></span>';
+ const nav='<div class="tabs"><button onclick="adminPanel()">訂單管理 '+badge+'</button><button onclick="adminPanel(\'members\')">會員管理</button><button onclick="financeAdmin()">儲值審核及優惠碼</button><button onclick="campaignAdmin()">活動管理</button></div>';
+ const membersView=tab==='members';
+ show('管理後台',nav+(membersView?'':'<div class="tabs">'+[['orders','預約訂單'],['history','訂單紀錄'],['trash','已刪除']].map(([key,title])=>'<button aria-pressed="'+(tab===key)+'" onclick="adminPanel(\''+key+'\')">'+title+'</button>').join('')+'</div>')+
+ '<label>搜尋<input id="adminSearch" type="search" placeholder="'+(membersView?'會員 ID、名稱或帳號':'訂單編號、Discord ID、遊戲 ID 或內容')+'"></label>'+
+ (membersView?'':field('服務分類','<select id="adminCategory">'+opt(['全部','排位模式','娛樂模式','匹配模式','加頁手記','代肝委託'])+'</select>'))+'<div id="adminResults"></div>');
+ paintPending(pendingCount);
+ const results=$('adminResults'),query=$('adminSearch'),category=$('adminCategory');
+ function draw(){
+  const cards=[];
+  if(membersView)members.forEach((m,i)=>{
+   if(!searchText([m.id,m.display,m.email,m.uid].join(' ')).includes(searchText(query.value)))return;
+   const balance=m.wallet?funds.map(c=>amounts(c,m.wallet[c]||0)).join('　'):'餘額暫時無法讀取';
+   cards.push(row('<b>'+esc(m.display)+'</b><p>帳號 '+esc(m.email.replace(/@accounts\.mou\.invalid$/,''))+'<br>餘額 '+balance+'</p><button onclick="adjustForm('+i+')">餘額調整與紀錄</button><form onsubmit="editMember(event,'+i+')">'+field('會員 ID','<input name="id" required pattern="[A-Za-z0-9]{8}" maxlength="8" value="'+esc(m.id)+'">')+submit('儲存會員 ID')+'</form>'));
+  });
+  else orders.forEach((o,i)=>{
+   const group=o.archived?'trash':isClosed(o.status)?'history':'orders';
+   if(tab!==group||(category.value!=='全部'&&category.value!==orderCategory(o))||!matchesOrder(o,query.value))return;
+   const controls=group==='trash'?'<button onclick="archiveOrder('+i+',false)">還原紀錄</button> <button onclick="purgeOrder('+i+')">永久刪除</button>':
+    '<button data-order="'+esc(o.key)+'" onclick="orderFinance(this.dataset.order)">報價與收款</button>'+
+    (group==='orders'?field('訂單狀態','<select onchange="updateStatus('+i+',this.value)">'+statuses.filter(v=>v!=='已取消').map(v=>'<option '+(v===o.status?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>')+'<button onclick="cancelReservation('+i+')">取消訂單</button>':' <button onclick="archiveOrder('+i+',true)">刪除紀錄</button>');
+   cards.push(row('<b>'+esc(o.service)+'｜'+esc(o.status)+'</b><br>訂單 '+esc(o.key)+groupDetails(o)+'<p>板板 '+esc(o.nickname)+'｜遊戲 ID '+esc(o.gameId)+'<br>開始 '+esc(o.start)+'<br>付款 '+esc(o.payment)+'｜陪陪 '+esc(o.companion)+' '+esc(o.companionName)+'<br>備註 '+esc(o.notes)+'<br>建立 '+esc(o.created)+'</p>'+controls));
+  });
+  results.innerHTML=cards.join('')||'<p class="muted">沒有符合條件的紀錄。</p>';
+ }
+ query.oninput=draw;if(category)category.onchange=draw;draw();
+}
+function cancelReservation(i){if(confirm('確定取消這筆預約？紀錄會移到訂單紀錄。'))updateStatus(i,'已取消')}
+async function archiveOrder(i,archive){
+ const o=db.orders[i];if(!confirm((archive?'移到已刪除':'還原')+'：'+o.key+'？'))return;
+ try{await store.collection('orders').doc(o.key).update({archived:archive});await adminPanel(archive?'history':'trash')}catch(e){errorMessage(e)}
+}
+async function purgeOrder(i){
+ const o=db.orders[i];if(!confirm('永久刪除訂單 '+o.key+'？此操作無法還原。'))return;
+ try{await store.runTransaction(async tx=>{
+  const ref=store.collection('orders').doc(o.key),current=(await tx.get(ref)).data(),qr=quoteRef(o.key),q=await tx.get(qr);
+  demand(current?.archived&&isClosed(current.status),'請先將已結束訂單移到已刪除');
+  demand(!q.exists||q.data().state!=='paid','這筆訂單仍有已收款項，可保留於已刪除以供查帳及退款');
+  if(q.exists)tx.delete(qr);tx.delete(ref);
+ });await adminPanel('trash')}catch(e){report(e)}
 }
 
 function errorMessage(e){
@@ -56,13 +120,6 @@ async function authenticate(e,reg){
 async function verifyEmail(){try{const a=authService.currentUser;await a.reload();if(a.emailVerified){location.reload();return}await a.sendEmailVerification();toast('已寄出驗證信，驗證後請重新整理')}catch(e){errorMessage(e)}}
 async function logout(){try{await authService.signOut();pending=null;modal.close();toast('已登出')}catch(e){errorMessage(e)}}
 async function rename(e){e.preventDefault();const display=new FormData(e.target).get('display').trim();if(!display)return toast('請輸入顯示名稱');try{await store.collection('members').doc(user.uid).update({display});user.display=display;refresh();toast('名稱已更新')}catch(err){errorMessage(err)}}
-async function submitOrder(e,type){
- e.preventDefault();if(!user){pending=type;auth(false);return toast('請先登入，再確認訂單')}
- const f=e.target,button=f.querySelector('.submit');if(button.disabled)return;button.disabled=true;
- try{const values=Object.fromEntries(new FormData(f));await store.collection('orders').add({...values,type,owner:user.uid,created:firebase.firestore.FieldValue.serverTimestamp(),status:statuses[0]});
- show('預約已建立','<p>訂單已送交客服確認。</p><button class="gold submit" onclick="historyOrders()">查看我的訂單</button>')}
- catch(err){errorMessage(err)}finally{button.disabled=false}
-}
 function records(snap){return snap.docs.map(d=>({...d.data(),key:d.id})).sort((a,b)=>b.created.toMillis()-a.created.toMillis()).map(o=>({...o,created:o.created.toDate().toLocaleString('zh-TW')}))}
 async function historyTariffs(orders){
  const modes=[...new Set(orders.filter(o=>playModes.includes(o.type)&&o.end).map(o=>o.type))];
@@ -96,7 +153,7 @@ async function historyOrders(){
   const orders=records(await store.collection('orders').where('owner','==',user.uid).get());
   const tariffs=await historyTariffs(orders);
   if(serial!==generation)return;
-  show('我的訂單',orders.map(o=>'<div class="record"><b>'+esc(o.type)+' · '+esc(o.service)+'</b><br>'+esc(o.created)+'｜'+esc(o.status)+groupDetails(o)+'<p><strong>'+esc(historyEstimate(o,tariffs))+'</strong><br><small>非最終價格，需等客服確認。</small></p><button data-order="'+esc(o.key)+'" onclick="orderFinance(this.dataset.order)">查看報價與付款</button></div>').join('')||'<p>目前沒有訂單。</p>');
+  show('我的訂單',orders.map(o=>'<div class="record"><b>'+esc(o.type)+' · '+esc(o.service)+'</b><br>訂單 '+esc(o.key)+'<br>'+esc(o.created)+'｜'+esc(o.status)+groupDetails(o)+'<p><strong>'+esc(historyEstimate(o,tariffs))+'</strong><br><small>非最終價格，需等客服確認。</small></p><button data-order="'+esc(o.key)+'" onclick="orderFinance(this.dataset.order)">查看報價與付款</button></div>').join('')||'<p>目前沒有訂單。</p>');
  }catch(err){errorMessage(err)}
 }
 async function adminPanel(tab='orders'){
@@ -126,6 +183,12 @@ async function adminPanel(tab='orders'){
   const failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;
   const [members,orders]=results.map(result=>result.value);
   db={users:members.docs.map(d=>({...d.data(),uid:d.id})),orders:records(orders)};
+  if(tab==='members'){
+   await Promise.all(db.users.map(async m=>{
+    try{const snap=await accountRef(m.uid).get(options);m.wallet=snap.exists?snap.data():{}}catch{m.wallet=null}
+   }));
+   if(serial!==generation)return;
+  }
   renderAdmin(tab);
  }catch(err){if(serial===generation)errorMessage(err)}
 }

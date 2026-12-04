@@ -59,6 +59,9 @@ service cloud.firestore {
    allow update: if admin();
   }
   match /quotes/{order} {
+   allow delete: if admin() && resource.data.state != 'paid' &&
+    get(/databases/$(database)/documents/orders/$(order)).data.archived == true &&
+    !existsAfter(/databases/$(database)/documents/orders/$(order));
    allow get: if admin() || own(get(/databases/$(database)/documents/orders/$(order)).data.owner);
    allow create: if admin();
    allow update: if admin() || (own(resource.data.owner) && resource.data.state == 'quoted' &&
@@ -87,7 +90,7 @@ service cloud.firestore {
       (d.players is list && d.players.size()>0 && d['count'] in [1,2,3] && str(d.end,25) && d.end>d.start &&
        d.guard is bool && ((d['type']=='加頁手記' && d['map'] in ['厄運之女','磷光症']) || (d['type']!='加頁手記' && d['map']=='' && d.guard==false)))) &&
      own(d.owner) && d.created == request.time && d.status == '待客服確認' &&
-     d['type'] in ['排位模式','娛樂模式／匹配','加頁手記','代肝委託'] && str(d['service'],60) &&
+     d['type'] in ['排位模式','娛樂模式／匹配','加頁手記'] && str(d['service'],60) &&
      str(d.nickname,80) && str(d.gameId,80) && str(d.start,25) &&
      d.payment in ['港幣 AlipayHK','港幣 PayMe','台幣匯款（首次需要驗證）','台幣無卡（首次需要驗證）'] &&
      d.companion in ['客服安排','自選','指定'] && d.companionName is string && d.companionName.size() <= 80 &&
@@ -95,6 +98,10 @@ service cloud.firestore {
    }
    allow read: if admin() || own(resource.data.owner);
    allow create: if signed() && valid(request.resource.data);
+   allow delete: if admin() && resource.data.archived == true && resource.data.status in ['已完成','已取消'] &&
+    !existsAfter(/databases/$(database)/documents/quotes/$(orderId));
+   allow update: if admin() && resource.data.status in ['已完成','已取消'] &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived']) && request.resource.data.archived is bool;
    allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
     request.resource.data.status in ['待客服確認','待付款','已接單','服務中','已完成','已取消'];
   }
