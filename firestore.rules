@@ -96,6 +96,17 @@ service cloud.firestore {
      d.companion in ['客服安排','自選','指定'] && d.companionName is string && d.companionName.size() <= 80 &&
      d.notes is string && d.notes.size() <= 2000;
    }
+   function editableTime(value) {
+    return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}');
+   }
+   allow update: if own(resource.data.owner) && resource.data.status == '待客服確認' &&
+    resource.data.get('archived',false) == false &&
+    !existsAfter(/databases/$(database)/documents/quotes/$(orderId)) &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['start','end','notes']) &&
+    editableTime(request.resource.data.start) &&
+    (('end' in resource.data) == ('end' in request.resource.data)) &&
+    (!('end' in resource.data) || (editableTime(request.resource.data.end) && request.resource.data.end > request.resource.data.start)) &&
+    request.resource.data.notes is string && request.resource.data.notes.size() <= 2000;
    allow read: if admin() || own(resource.data.owner);
    allow create: if signed() && valid(request.resource.data);
    allow delete: if admin() && resource.data.archived == true && resource.data.status in ['已完成','已取消'] &&

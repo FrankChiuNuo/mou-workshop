@@ -4,7 +4,7 @@ const accountRef = uid => store.collection('wallets').doc(uid);
 const promoRef = code => store.collection('promos').doc(code);
 const quoteRef = id => store.collection('quotes').doc(id);
 const funds = ['TWD','HKD'];
-const serviceTypes = ['全部','排位模式','娛樂模式／匹配','加頁手記','代肝委託'];
+const serviceTypes = ['全部','排位模式','娛樂模式／匹配','加頁手記'];
 const amounts = (currency, amount) => esc(currency)+' '+Number(amount).toLocaleString('zh-TW');
 const snapshotData = snap => snap.exists ? snap.data() : {};
 const opt = values => values.map(v=>'<option>'+esc(v)+'</option>').join('');
