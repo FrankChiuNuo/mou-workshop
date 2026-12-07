@@ -50,11 +50,12 @@ async function adjustForm(i){
  const member=db.users[i],wallet=accountRef(member.uid),ledger=wallet.collection('ledger'),entry=ledger.doc();
  try{const [balance,history]=await Promise.all([wallet.get(),ledger.orderBy('created','desc').get()]);
  if(!isAdmin())return;
+ const operatorNames=new Map(db.users.map(m=>[m.uid,m.display]));
  const b=snapshotData(balance);
  show('調整會員餘額',row(esc(member.display)+'｜會員 ID '+esc(member.id)+'<br>'+amounts('TWD',b.TWD||0)+'　'+amounts('HKD',b.HKD||0))+
  '<form id="adjustForm">'+field('幣別','<select name="currency">'+opt(funds)+'</select>')+field('操作','<select name="direction">'+opt(['增加','扣除'])+'</select>')+field('金額',numberBox('amount'))+
  field('異動原因','<input required name="reason" maxlength="200">')+submit('確認調整')+'</form><h3>餘額紀錄</h3>'+
- history.docs.map(d=>{const v=d.data();return row(esc(timeText(v.created))+'｜'+esc(v.kind)+' '+amounts(v.currency,v.delta)+'<br>'+esc(v.reason||v.source)+(v.before!==undefined?'｜'+amounts(v.currency,v.before)+' → '+amounts(v.currency,v.after):'')+(v.operator?'｜操作人 '+esc(v.operator):''))}).join(''));
+ history.docs.map(d=>{const v=d.data();return row(esc(timeText(v.created))+'｜'+esc(v.kind)+' '+amounts(v.currency,v.delta)+'<br>'+esc(v.reason||v.source)+(v.before!==undefined?'｜'+amounts(v.currency,v.before)+' → '+amounts(v.currency,v.after):'')+(v.operator?'｜操作人 '+esc(operatorNames.get(v.operator)||'無法取得名稱'):''))}).join(''));
  onForm('adjustForm',async v=>{
   const reason=v.reason.trim();demand(reason,'請填寫異動原因');
   const delta=whole(v.amount)*(v.direction==='扣除'?-1:1);if(!confirm(member.display+'：'+v.direction+' '+v.currency+' '+Math.abs(delta)+'？'))return;
