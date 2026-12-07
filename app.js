@@ -71,7 +71,10 @@ function renderAdmin(tab='orders'){
   if(membersView)members.forEach((m,i)=>{
    if(!searchText([m.id,m.display,m.email,m.uid].join(' ')).includes(searchText(query.value)))return;
    const balance=m.wallet?funds.map(c=>amounts(c,m.wallet[c]||0)).join('　'):'餘額暫時無法讀取';
-   cards.push(row('<b>'+esc(m.display)+'</b><p>帳號 '+esc(m.email.replace(/@accounts\.mou\.invalid$/,''))+'<br>餘額 '+balance+'</p><button onclick="adjustForm('+i+')">餘額調整與紀錄</button><form onsubmit="editMember(event,'+i+')">'+field('會員 ID','<input name="id" required pattern="[A-Za-z0-9]{8}" maxlength="8" value="'+esc(m.id)+'">')+submit('儲存會員 ID')+'</form>'));
+   cards.push('<details class="memberRow"><summary><span class="memberLine"><strong>'+esc(m.display)+'</strong><small>會員 ID '+esc(m.id)+'</small><span class="memberFunds">'+balance+'</span></span></summary>'+
+    '<div class="memberDetails"><p>帳號 '+esc(m.email.replace(/@accounts\.mou\.invalid$/,''))+'</p><button onclick="adjustForm('+i+')">餘額調整與紀錄</button>'+
+    '<form onsubmit="editMember(event,'+i+')">'+field('會員 ID','<input name="id" required pattern="[A-Za-z0-9]{8}" maxlength="8" value="'+esc(m.id)+'">')+
+    '<button type="submit">儲存會員 ID</button></form></div></details>');
   });
   else orders.forEach((o,i)=>{
    const group=o.archived?'trash':isClosed(o.status)?'history':'orders';
