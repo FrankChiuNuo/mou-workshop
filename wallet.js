@@ -59,16 +59,18 @@ function recharge(){
  const ref=store.collection('topups').doc();
  onForm('topupForm',async v=>{const reference=v.reference.trim();demand(reference,'請填寫交易參考號');await ref.set({owner:user.uid,method:v.method,currency:v.method.startsWith('台幣')?'TWD':'HKD',amount:whole(v.amount),reference,state:'pending',created:stamp()});await wallet('儲值記錄')});
 }
-async function financeAdmin(){
+async function financeAdmin(ticket){
  if(!isAdmin())return;
+ if(ticket===undefined)return adminPanel('finance');
  try{
  const [requests,promos]=await Promise.all([store.collection('topups').where('state','==','pending').get(),store.collection('promos').get()]);
  if(!isAdmin())return;
  const queue=requests.docs.map(d=>{const v=d.data();return row(amounts(v.currency,v.amount)+'｜'+esc(v.method)+'｜'+esc(v.reference)+'<br>會員 '+esc(v.owner)+'｜'+esc(timeText(v.created))+'<br><button data-review="'+esc(d.id)+'" data-ok="1">確認已收款並入帳</button> <button data-review="'+esc(d.id)+'">退件</button>')}).join('')||'目前沒有待核款項';
  const list=promos.docs.map(d=>{const p=d.data();return row('<b>'+esc(d.id)+'</b>｜'+promoDescription(p)+'｜已使用 '+p.used+' / '+p.limit+'｜'+esc(p.category)+'<br>到期 '+esc(timeText(p.until))+' <button data-promo="'+esc(d.id)+'" data-active="'+(!p.active)+'">'+(p.active?'停用':'啟用')+'</button>')}).join('');
- show('儲值審核及優惠碼','<h3>待核帳</h3>'+queue+'<h3>優惠碼</h3><button onclick="promoForm()">建立定額優惠碼</button> <button onclick="templateForm()">預設折扣券</button>'+list);
- document.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{if(!confirm('確認此筆儲值'+(b.dataset.ok?'已收到款項並入帳？':'退件？')))return;try{await reviewTopup(b.dataset.review,!!b.dataset.ok);await financeAdmin()}catch(e){report(e)}});
- document.querySelectorAll('[data-promo]').forEach(b=>b.onclick=async()=>{try{await promoRef(b.dataset.promo).update({active:b.dataset.active==='true'});await financeAdmin()}catch(e){report(e)}});
+ if(ticket!==deskRequest||deskTab()!=='finance')return;
+ $('deskBody').innerHTML='<h3>待核帳</h3>'+queue+'<h3>優惠碼</h3><button onclick="promoForm()">建立定額優惠碼</button> <button onclick="templateForm()">預設折扣券</button>'+list;
+ $('deskBody').querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{if(!confirm('確認此筆儲值'+(b.dataset.ok?'已收到款項並入帳？':'退件？')))return;try{await reviewTopup(b.dataset.review,!!b.dataset.ok);await financeAdmin()}catch(e){report(e)}});
+ $('deskBody').querySelectorAll('[data-promo]').forEach(b=>b.onclick=async()=>{try{await promoRef(b.dataset.promo).update({active:b.dataset.active==='true'});await financeAdmin()}catch(e){report(e)}});
  }catch(e){report(e)}
 }
 async function reviewTopup(id,approve){
