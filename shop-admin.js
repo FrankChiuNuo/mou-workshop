@@ -12,12 +12,14 @@ async function loadCampaigns(){
   $('welcome').hidden=!list.empty;
  }catch(e){console.warn('活動載入失敗',e.code)}
 }
-async function campaignAdmin(){
+async function campaignAdmin(ticket){
  if(!isAdmin())return;
+ if(ticket===undefined)return adminPanel('campaigns');
  try{const list=await campaigns.orderBy('position').get();if(!isAdmin())return;
- show('活動管理','<button id="newCampaign">新增活動</button> <button onclick="editPrices()">編輯價目表</button>'+list.docs.map((d,i)=>row(esc(d.data().title)+'｜'+(d.data().published?'展示中':'草稿')+' <button data-edit="'+i+'">編輯</button>')).join(''));
+ if(ticket!==deskRequest||deskTab()!=='campaigns')return;
+ $('deskBody').innerHTML='<button id="newCampaign">新增活動</button> <button onclick="editPrices()">編輯價目表</button>'+list.docs.map((d,i)=>row(esc(d.data().title)+'｜'+(d.data().published?'展示中':'草稿')+' <button data-edit="'+i+'">編輯</button>')).join('');
  $('newCampaign').onclick=()=>campaignForm(campaigns.doc(),{position:list.size+1});
- document.querySelectorAll('[data-edit]').forEach(b=>{const d=list.docs[Number(b.dataset.edit)];b.onclick=()=>campaignForm(d.ref,d.data())});
+ $('deskBody').querySelectorAll('[data-edit]').forEach(b=>{const d=list.docs[Number(b.dataset.edit)];b.onclick=()=>campaignForm(d.ref,d.data())});
  }catch(e){report(e)}
 }
 async function photo(file){
